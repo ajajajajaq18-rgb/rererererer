@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>ENHYPEN Photocard Archive</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:#fff;font-family:-apple-system}
+header{text-align:center;padding:14px;font-weight:700;border-bottom:1px solid #222}
+
+.tabs,.menu,.controls,.search{padding:10px}
+.tabs button,.menu button{
+  padding:6px 12px;border-radius:20px;
+  border:1px solid #333;background:#000;color:#aaa
+}
+.tabs button.active,.menu button.active{background:#fff;color:#000}
+
+.search input{
+  width:100%;padding:8px;border-radius:8px;
+  border:1px solid #333;background:#000;color:#fff
+}
+
+.album{padding:10px}
+.album-header{display:flex;justify-content:space-between;align-items:center}
+.album-header h3{margin:0;font-size:15px}
+.album-header span{font-size:12px;color:#aaa}
+
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+
+.card-img{aspect-ratio:2/3;border-radius:6px;overflow:hidden}
+.card-img img{width:100%;height:100%;object-fit:cover}
+.card.owned img{filter:blur(2px) brightness(.6)}
+
+.card p{font-size:10px;text-align:center;color:#aaa;margin:4px 0}
+.tag{font-size:9px;background:#333;padding:1px 4px;border-radius:4px;margin-left:4px}
+
+.editor{display:none;border-top:1px solid #222;padding:10px}
+.edit .editor{display:block}
+
+.editor input,.editor select{
+  width:100%;padding:8px;margin-bottom:6px;
+  border-radius:8px;border:1px solid #333;
+  background:#000;color:#fff
+}
+
+.editor button{
+  width:100%;padding:8px;border-radius:8px;
+  background:#fff;color:#000;border:none
+}
+
+.delete{display:none;color:#f55;font-size:11px;text-align:center}
+.edit .delete{display:block}
+
+.card-edit{display:none}
+.edit .card-edit{display:block}
+
+.stat{padding:10px;font-size:13px}
+</style>
+</head>
+
+<body>
+
+<header>ENHYPEN</header>
+
+<div class="tabs" id="tabs"></div>
+<div class="controls"><button onclick="toggleEdit()">수정하기</button></div>
+<div class="menu" id="menu"></div>
+<div class="search"><input id="search" placeholder="검색"></div>
+<div id="content"></div>
+
+<div class="editor">
+  <input id="albumName" placeholder="앨범 / 활동명">
+  <button onclick="addAlbum()">앨범 추가</button>
+  <hr>
+
+  <select id="albumSelect"></select>
+
+  <select id="memberSelect">
+    <option>정원</option><option>희승</option><option>제이</option>
+    <option>제이크</option><option>성훈</option><option>선우</option>
+    <option>니키</option><option>유닛/단체</option>
+  </select>
+
+  <select id="typeSelect">
+    <option>앨범</option>
+    <option>특전</option>
+    <option>럭드</option>
+    <option>팬싸</option>
+  </select>
+
+  <input type="file" id="imageInput">
+  <button onclick="addCard()">포카 추가</button>
+</div>
+
+<script>
+let data=JSON.parse(localStorage.getItem("poca"))||[];
+let edit=false, page="포카", member="전체";
+
+const pages=["포카","보유","구입","양도","교환","통계"];
+const members=["전체","정원","희승","제이","제이크","성훈","선우","니키","유닛/단체"];
+
+const tabs=document.getElementById("tabs");
+pages.forEach(p=>{
+  const b=document.createElement("button");
+  b.innerText=p;
+  if(p===page)b.classList.add("active");
+  b.onclick=()=>{
+    document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    page=p;render();
+  }
+  tabs.appendChild(b);
+});
+
+const menu=document.getElementById("menu");
+members.forEach(m=>{
+  const b=document.createElement("button");
+  b.innerText=m;
+  if(m==="전체")b.classList.add("active");
+  b.onclick=()=>{
+    document.querySelectorAll(".menu button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    member=m;render();
+  }
+  menu.appendChild(b);
+});
+
+function toggleEdit(){
+  edit=!edit;
+  document.body.classList.toggle("edit",edit);
+  updateSelect();
+}
+
+function addAlbum(){
+  if(!albumName.value)return;
+  data.push({name:albumName.value,cards:[]});
+  albumName.value="";
+  save();updateSelect();render();
+}
+
+function addCard(){
+  const f=imageInput.files[0];
+  if(!f)return;
+  const r=new FileReader();
+  r.onload=e=>{
+    data[albumSelect.value].cards.push({
+      img:e.target.result,
+      member:memberSelect.value,
+      type:typeSelect.value,
+      owned:false,
+      buyStatus:"",
+      tradeStatus:"",
+      exchangeStatus:"",
+      memo:{owned:"",buy:"",trade:"",exchange:""}
+    });
+    save();render();
+  }
+  r.readAsDataURL(f);
+}
+
+function updateSelect(){
+  albumSelect.innerHTML="";
+  data.forEach((a,i)=>{
+    const o=document.createElement("option");
+    o.value=i;o.innerText=a.name;
+    albumSelect.appendChild(o);
+  });
+}
+
+function save(){localStorage.setItem("poca",JSON.stringify(data));}
+
+function validForPage(c){
+  if(page==="포카"){
+    if(c.tradeStatus==="완료"||c.exchangeStatus==="완료")return false;
+    return true;
+  }
+  if(page==="보유") return c.owned;
+  if(page==="구입") return c.buyStatus==="예정";
+  if(page==="양도") return c.tradeStatus;
+  if(page==="교환") return c.exchangeStatus;
+  return true;
+}
+
+function render(){
+  content.innerHTML="";
+  if(page==="통계"){
+    const s=document.createElement("div");
+    s.className="stat";
+    const cnt=data.reduce((n,a)=>n+a.cards.filter(c=>c.owned).length,0);
+    s.innerHTML=`보유 카드 수<br>${cnt}장`;
+    content.appendChild(s);
+    return;
+  }
+
+  data.forEach((a,ai)=>{
+    const cards=a.cards.filter(c=>{
+      if(member!=="전체" && c.member!==member)return false;
+      return validForPage(c);
+    });
+    if(!cards.length)return;
+
+    const box=document.createElement("div");
+    box.className="album";
+    box.innerHTML=`<div class="album-header"><h3>${a.name}</h3><span>${cards.length}</span></div>`;
+    box.appendChild(makeGrid(cards,ai));
+    content.appendChild(box);
+  });
+}
+
+function makeGrid(cards,ai){
+  const g=document.createElement("div");
+  g.className="grid";
+  cards.forEach(c=>{
+    const ci=data[ai].cards.indexOf(c);
+    const d=document.createElement("div");
+    d.className="card"+(c.owned?" owned":"");
+    d.innerHTML=`
+      <div class="card-img"><img src="${c.img}"></div>
+      <p>${c.type}</p>
+
+      ${page!=="포카" && c.memo[getKey()] ? `<p>${c.memo[getKey()]}</p>`:""}
+
+      <div class="card-edit">
+        <select onchange="setStatus(${ai},${ci},this.value)">
+          <option value="">상태없음</option>
+          ${page==="구입"?`<option value="예정">구입예정</option>`:""}
+          ${page==="양도"?`<option value="예정">양도예정</option><option value="완료">양도완료</option>`:""}
+          ${page==="교환"?`<option value="예정">교환예정</option><option value="완료">교환완료</option>`:""}
+        </select>
+
+        ${page!=="포카"?`
+        <input placeholder="메모" value="${c.memo[getKey()]}"
+          onchange="setMemo(${ai},${ci},this.value)">
+        `:""}
+
+        <div class="delete" onclick="deleteCard(${ai},${ci})">삭제</div>
+      </div>
+    `;
+    d.onclick=()=>{if(!edit){c.owned=!c.owned;save();render();}}
+    g.appendChild(d);
+  });
+  return g;
+}
+
+function getKey(){
+  if(page==="보유")return "owned";
+  if(page==="구입")return "buy";
+  if(page==="양도")return "trade";
+  if(page==="교환")return "exchange";
+  return "";
+}
+
+function setStatus(ai,ci,v){
+  const c=data[ai].cards[ci];
+  if(page==="구입")c.buyStatus=v;
+  if(page==="양도")c.tradeStatus=v;
+  if(page==="교환")c.exchangeStatus=v;
+  save();render();
+}
+
+function setMemo(ai,ci,v){
+  data[ai].cards[ci].memo[getKey()]=v;
+  save();
+}
+
+function deleteCard(ai,ci){
+  if(confirm("삭제할까?")){
+    data[ai].cards.splice(ci,1);
+    save();render();
+  }
+}
+
+render();
+</script>
+
+</body>
+</html>
